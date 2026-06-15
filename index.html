@@ -3,9 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Teams‑Style Classroom App</title>
+  <title>Teams‑Style App</title>
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"/>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <style>
     :root {
@@ -20,6 +22,7 @@
       --accent-hover: #7f81c5;
       --danger: #d13438;
       --radius: 6px;
+      --ai-bubble: #eef1f8;
     }
 
     [data-theme="dark"] {
@@ -32,6 +35,8 @@
       --text-muted: #9ca3af;
       --accent: #4f46e5;
       --accent-hover: #6366f1;
+      --danger: #ef4444;
+      --ai-bubble: #2d3748;
     }
 
     * { box-sizing: border-box; }
@@ -43,40 +48,20 @@
       font-family: "Segoe UI", system-ui, sans-serif;
       background-color: var(--bg);
       color: var(--text);
-      overflow: hidden;
     }
+
+    body { overflow: hidden; }
 
     .app {
       display: grid;
       grid-template-columns: 260px 1fr;
       grid-template-rows: auto auto 1fr auto;
       height: 100vh;
-      transition: grid-template-columns 0.2s ease;
+      transition: 0.2s ease;
     }
 
     .app.sidebar-collapsed {
       grid-template-columns: 64px 1fr;
-    }
-
-    .search-bar {
-      background-color: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 0.3rem 0.8rem;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      width: 300px;
-      color: var(--text-muted);
-    }
-    
-    .search-bar input {
-      border: none;
-      background: transparent;
-      outline: none;
-      color: var(--text);
-      width: 100%;
-      font-size: 0.85rem;
     }
 
     .sidebar {
@@ -87,6 +72,7 @@
       display: flex;
       flex-direction: column;
       gap: 0.5rem;
+      overflow: hidden;
     }
 
     .sidebar-header {
@@ -98,6 +84,7 @@
     .sidebar-title {
       font-size: 0.95rem;
       font-weight: 600;
+      color: var(--text);
     }
 
     .sidebar-toggle {
@@ -108,6 +95,9 @@
       border-radius: 999px;
       width: 28px;
       height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
 
     .sidebar-item {
@@ -122,7 +112,8 @@
       transition: 0.15s;
     }
 
-    .sidebar-item:hover, .sidebar-item.active {
+    .sidebar-item:hover,
+    .sidebar-item.active {
       background-color: var(--accent);
       color: white;
     }
@@ -130,6 +121,10 @@
     .app.sidebar-collapsed .sidebar-title,
     .app.sidebar-collapsed .sidebar-item span {
       display: none;
+    }
+
+    .app.sidebar-collapsed .sidebar-item {
+      justify-content: center;
     }
 
     .top-shell {
@@ -141,9 +136,23 @@
       justify-content: space-between;
       align-items: center;
       font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .theme-toggle {
+      cursor: pointer;
+      font-size: 1rem;
+      color: var(--text-muted);
     }
 
     .header {
+      grid-column: 2 / 3;
       background-color: var(--bg);
       border-bottom: 1px solid var(--border);
       padding: 0.75rem 1.25rem;
@@ -152,48 +161,53 @@
       align-items: center;
     }
 
+    .header-title { font-size: 1.1rem; font-weight: 600; }
+    .header-meta { font-size: 0.8rem; color: var(--text-muted); }
+
     .avatar {
-      width: 32px;
-      height: 32px;
-      border-radius: 50%;
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
       background: linear-gradient(135deg, var(--accent), #9b59b6);
       display: flex;
       align-items: center;
       justify-content: center;
+      font-size: 0.75rem;
       color: white;
-      font-weight: bold;
-      font-size: 0.85rem;
+      font-weight: 600;
     }
 
     .command-bar {
+      grid-column: 2 / 3;
       background-color: var(--bg-alt);
       border-bottom: 1px solid var(--border);
       padding: 0.4rem 1.25rem;
-      display: none; /* Controlled by active assignments */
+      display: flex;
       align-items: center;
+      height: 48px;
       gap: 0.5rem;
-      height: 44px;
     }
 
     .command-button {
       border: none;
       background: transparent;
       color: var(--text-muted);
-      padding: 0.4rem 0.8rem;
+      padding: 0.3rem 0.6rem;
       border-radius: var(--radius);
       cursor: pointer;
-      font-size: 0.85rem;
       display: flex;
       align-items: center;
-      gap: 0.3rem;
+      gap: 0.35rem;
+      font-size: 0.8rem;
     }
-    
+
     .command-button.primary {
       background-color: var(--accent);
       color: white;
     }
 
     .main {
+      grid-column: 2 / 3;
       overflow-y: auto;
       padding: 1.5rem 2rem;
       background-color: var(--bg);
@@ -205,15 +219,11 @@
       display: none;
       flex-direction: column;
       gap: 1.5rem;
-      animation: fadeSlideIn 0.25s ease-out forwards;
     }
 
-    @keyframes fadeSlideIn {
-      from { opacity: 0; transform: translateY(8px); }
-      to { opacity: 1; transform: translateY(0); }
+    .page.active {
+      display: flex;
     }
-
-    .page.active { display: flex; }
 
     .section {
       background-color: var(--surface);
@@ -222,131 +232,49 @@
       border: 1px solid var(--border);
     }
 
-    /* Assignment Multi-list & View Details styling */
-    .assignment-list-item {
-      padding: 1rem;
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      background-color: var(--surface);
-      margin-bottom: 0.75rem;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      cursor: pointer;
-      transition: background-color 0.2s;
-    }
-    .assignment-list-item:hover {
-      background-color: var(--bg-alt);
-    }
-    .back-link {
-      cursor: pointer;
-      color: var(--accent);
-      font-size: 0.85rem;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.25rem;
-      margin-bottom: 0.5rem;
-    }
-
-    /* Advanced Chat Reactions Styling */
     .chat-thread {
       display: flex;
       flex-direction: column;
-      gap: 1.25rem;
-    }
-
-    .chat-message-wrapper {
-      display: flex;
       gap: 0.75rem;
-      max-width: 80%;
-      position: relative;
-    }
-
-    .chat-message-wrapper.you {
-      align-self: flex-end;
-      flex-direction: row-reverse;
+      max-height: 400px;
+      overflow-y: auto;
+      padding-right: 5px;
     }
 
     .chat-message {
+      max-width: 70%;
       padding: 0.6rem 0.8rem;
       border-radius: 12px;
       font-size: 0.85rem;
-      position: relative;
+      line-height: 1.4;
     }
 
-    .chat-message.teacher {
+    .chat-message.other-user {
       background-color: var(--bg-alt);
       border: 1px solid var(--border);
+      align-self: flex-start;
+    }
+
+    .chat-message.ai {
+      background-color: var(--ai-bubble);
+      border: 1px solid var(--border);
+      align-self: flex-start;
     }
 
     .chat-message.you {
       background-color: var(--accent);
       color: white;
+      align-self: flex-end;
     }
 
-    /* Extended 24 Emoji Picker Bar */
-    .reaction-picker-panel {
-      position: absolute;
-      top: -38px;
-      left: 10px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 4px 8px;
-      display: none;
-      gap: 4px;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-      z-index: 10;
-      max-width: 320px;
-      overflow-x: auto;
-      white-space: nowrap;
-    }
-    .chat-message-wrapper.you .reaction-picker-panel {
-      left: auto;
-      right: 10px;
-    }
-    .chat-message-wrapper:hover .reaction-picker-panel {
-      display: flex;
-    }
-    .picker-emoji {
-      cursor: pointer;
-      transition: transform 0.1s;
-      font-size: 1.1rem;
-    }
-    .picker-emoji:hover {
-      transform: scale(1.3);
-    }
-
-    /* Rendered Reactions Badges Grid */
-    .reactions-badge-container {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 4px;
-      margin-top: 6px;
-    }
-    .reaction-badge {
-      background: var(--bg-alt);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 2px 6px;
-      font-size: 0.75rem;
-      display: inline-flex;
-      align-items: center;
-      gap: 3px;
-      cursor: pointer;
-      color: var(--text);
-    }
-    .reaction-badge.user-reacted {
-      border-color: var(--accent);
-      background-color: rgba(98, 100, 167, 0.1);
-    }
-
-    .typing-indicator {
-      font-size: 0.75rem;
+    .chat-meta {
+      font-size: 0.7rem;
       color: var(--text-muted);
-      font-style: italic;
-      display: none;
-      margin-top: 0.5rem;
+      margin-top: 0.2rem;
+    }
+
+    .chat-meta.you {
+      text-align: right;
     }
 
     .chat-input-bar {
@@ -357,87 +285,130 @@
 
     .chat-input-bar input {
       flex: 1;
-      padding: 0.5rem;
+      padding: 0.45rem 0.6rem;
       border-radius: var(--radius);
       border: 1px solid var(--border);
       background-color: var(--bg);
       color: var(--text);
     }
 
-    /* Files View & Mock Document Modal */
+    .chat-input-bar button {
+      border: none;
+      background-color: var(--accent);
+      color: white;
+      padding: 0.45rem 0.8rem;
+      border-radius: var(--radius);
+      cursor: pointer;
+      font-size: 0.85rem;
+      display: flex;
+      align-items: center;
+      gap: 0.3rem;
+    }
+
+    .ai-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 0.5rem;
+    }
+
+    .chip {
+      background-color: var(--bg-alt);
+      border: 1px solid var(--border);
+      padding: 0.35rem 0.65rem;
+      border-radius: 20px;
+      font-size: 0.75rem;
+      cursor: pointer;
+      color: var(--text);
+      transition: background 0.2s;
+    }
+
+    .chip:hover {
+      background-color: var(--accent);
+      color: white;
+      border-color: var(--accent);
+    }
+
+    .form-group {
+      margin-bottom: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+
+    .form-group label {
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .form-group input, .form-group select {
+      padding: 0.45rem 0.6rem;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background-color: var(--bg);
+      color: var(--text);
+      max-width: 400px;
+    }
+
     .files-table {
       width: 100%;
       border-collapse: collapse;
       font-size: 0.85rem;
     }
-    .files-table th, .files-table td {
-      padding: 0.6rem;
+
+    .files-table th,
+    .files-table td {
+      padding: 0.5rem 0.6rem;
       border-bottom: 1px solid var(--border);
       text-align: left;
     }
-    .file-link {
-      color: var(--accent);
-      cursor: pointer;
-      text-decoration: none;
-      font-weight: 500;
-    }
-    .file-link:hover { text-decoration: underline; }
 
-    .file-viewer-overlay {
-      position: fixed;
-      top: 0; left: 0; width: 100%; height: 100%;
-      background: rgba(0,0,0,0.5);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      z-index: 100;
-    }
-    .file-viewer-content {
-      background: var(--surface);
-      border-radius: var(--radius);
-      width: 90%;
-      max-width: 600px;
-      padding: 1.5rem;
-      box-shadow: 0 4px 20px rgba(0,0,0,0.2);
-    }
-    .file-viewer-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 0.5rem;
-      margin-bottom: 1rem;
-    }
-
-    /* Editable Calendar */
     .calendar-grid {
       display: grid;
       grid-template-columns: repeat(7, 1fr);
       gap: 0.4rem;
-    }
-    .calendar-cell {
-      min-height: 80px;
-      border-radius: var(--radius);
-      border: 1px solid var(--border);
-      padding: 0.4rem;
-      background-color: var(--surface);
-      cursor: pointer;
-      transition: background-color 0.2s;
-    }
-    .calendar-cell:hover { background-color: var(--bg-alt); }
-    .calendar-event {
-      font-size: 0.7rem;
-      background-color: var(--accent);
-      color: white;
-      border-radius: 4px;
-      padding: 0.2rem 0.4rem;
-      margin-top: 0.2rem;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      font-size: 0.8rem;
     }
 
-    /* Toast */
+    .calendar-day-header {
+      text-align: center;
+      color: var(--text-muted);
+      font-weight: 500;
+      margin-bottom: 0.25rem;
+    }
+
+    .calendar-cell {
+      min-height: 70px;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      padding: 0.3rem 0.4rem;
+      background-color: var(--surface);
+    }
+
+    .calendar-date {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    .calendar-event {
+      font-size: 0.75rem;
+      background-color: var(--accent);
+      color: white;
+      border-radius: 999px;
+      padding: 0.1rem 0.4rem;
+      display: inline-block;
+      margin-top: 0.1rem;
+    }
+
+    .footer {
+      grid-column: 2 / 3;
+      background-color: var(--bg-alt);
+      border-top: 1px solid var(--border);
+      padding: 0.5rem 1.25rem;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
     .toast {
       position: fixed;
       right: 1.25rem;
@@ -446,13 +417,31 @@
       border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: 0.75rem 1rem;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      font-size: 0.8rem;
+      color: var(--text);
       opacity: 0;
       transform: translateY(10px);
-      transition: 0.3s;
-      z-index: 1000;
+      transition: 0.2s;
     }
-    .toast.show { opacity: 1; transform: translateY(0); }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .typing-dots span {
+      animation: blink 1.4s infinite both;
+      display: inline-block;
+      font-size: 1.2rem;
+      line-height: 1;
+    }
+    .typing-dots span:nth-child(2) { animation-delay: .2s; }
+    .typing-dots span:nth-child(3) { animation-delay: .4s; }
+    @keyframes blink {
+      0% { opacity: .2; }
+      20% { opacity: 1; }
+      100% { opacity: .2; }
+    }
   </style>
 </head>
 
@@ -461,417 +450,496 @@
 
     <aside class="sidebar">
       <div class="sidebar-header">
-        <div class="sidebar-title">Teams App</div>
+        <div class="sidebar-title">Teams‑Style App</div>
         <button class="sidebar-toggle" id="sidebarToggle">
           <i class="fa-solid fa-angles-left"></i>
         </button>
       </div>
 
-      <div class="sidebar-item active" data-target="assignmentsPage" title="Assignments">
+      <div class="sidebar-item active" data-target="assignmentsPage">
         <i class="fa-solid fa-clipboard-list"></i><span>Assignments</span>
       </div>
-      <div class="sidebar-item" data-target="chatPage" title="Chat">
+      <div class="sidebar-item" data-target="chatPage">
         <i class="fa-solid fa-comments"></i><span>Chat</span>
       </div>
-      <div class="sidebar-item" data-target="filesPage" title="Files">
+      <div class="sidebar-item" data-target="filesPage">
         <i class="fa-solid fa-folder"></i><span>Files</span>
       </div>
-      <div class="sidebar-item" data-target="calendarPage" title="Calendar">
+      <div class="sidebar-item" data-target="calendarPage">
         <i class="fa-solid fa-calendar-days"></i><span>Calendar</span>
+      </div>
+      <div class="sidebar-item" data-target="aiPage">
+        <i class="fa-solid fa-robot"></i><span>AI Assistant</span>
+      </div>
+      <div class="sidebar-item" data-target="settingsPage">
+        <i class="fa-solid fa-gear"></i><span>Settings</span>
       </div>
     </aside>
 
     <div class="top-shell">
-      <div><span>Web development (F164 NEA)</span></div>
-      <div class="search-bar">
-        <i class="fa-solid fa-magnifying-glass"></i>
-        <input type="text" placeholder="Search items...">
-      </div>
-      <div style="display: flex; align-items: center; gap: 1rem;">
-        <i class="fa-regular fa-bell" style="cursor:pointer;"></i>
-        <i class="fa-solid fa-moon theme-toggle" id="themeToggle" style="cursor:pointer;"></i>
+      <span>Microsoft Teams — Web development (F164 NEA)</span>
+      <div class="top-right">
+        <i class="fa-regular fa-bell"></i>
+        <i class="fa-solid fa-moon theme-toggle" id="themeToggle"></i>
       </div>
     </div>
 
     <header class="header">
       <div>
-        <h3 style="margin:0; font-size:1.1rem;" id="headerTitle">Assignments</h3>
-        <div style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;" id="headerMeta">
-          Web development (F164 NEA)
+        <div class="header-title" id="headerTitle">F164 practice assignment</div>
+        <div class="header-meta" id="headerMeta">
+          Web development (F164 NEA) • Due 17 July 2026 • 11:59 PM • No points
         </div>
       </div>
-      <div class="avatar">ST</div>
+      <div class="avatar" id="avatarBadge">ST</div>
     </header>
 
     <div class="command-bar" id="commandBar">
       <button class="command-button primary" id="turnInBtn">
-        <i class="fa-solid fa-paper-plane"></i> Turn in Assignment
+        <i class="fa-solid fa-paper-plane"></i> Turn in
       </button>
     </div>
 
     <main class="main">
       <div class="page active" id="assignmentsPage">
-        <div id="assignmentListView">
-          <h2>Upcoming Assignments</h2>
-          <div class="assignment-list-item" onclick="openAssignment('f164')">
-            <div>
-              <strong>F164 Practice Assignment — Web Development</strong>
-              <div style="font-size:0.8rem; color:var(--text-muted);">Due 17 July 2026</div>
-            </div>
-            <i class="fa-solid fa-chevron-right"></i>
-          </div>
-          <div class="assignment-list-item" onclick="openAssignment('gol')">
-            <div>
-              <strong>Conway's Game of Life — Core Logic System</strong>
-              <div style="font-size:0.8rem; color:var(--text-muted);">Due 24 July 2026</div>
-            </div>
-            <i class="fa-solid fa-chevron-right"></i>
-          </div>
+        <div>
+          <h2>F164 Practice Assignment — Web Development</h2>
+          <p style="font-size:0.85rem; color:var(--text-muted);">Practice task • Focus on development only</p>
         </div>
-
-        <div id="assignmentDetailView" style="display:none;">
-          <div class="back-link" onclick="closeAssignmentDetails()"><i class="fa-solid fa-arrow-left"></i> Back to assignments</div>
-          <div id="assignmentDetailContent"></div>
-        </div>
+        <section class="section">
+          <h2>Instructions</h2>
+          <p>Now that you’ve completed the Game of Life project, it’s time to put your skills into practice.</p>
+          <p>Review the sample assignment provided and familiarise yourself with the types of tasks involved.</p>
+        </section>
       </div>
 
       <div class="page" id="chatPage">
+        <div>
+          <h2>Class Chat — Web development (F164 NEA)</h2>
+          <p style="font-size:0.85rem; color:var(--text-muted);">Real-Time Global Posts • Powered by Supabase</p>
+        </div>
         <section class="section">
           <div class="chat-thread" id="chatThread">
-            
-            <div class="chat-message-wrapper" data-msg-id="msg-1">
-              <div class="avatar" style="width:28px; height:28px; font-size:0.7rem; background:#2980b9;">TR</div>
-              <div>
-                <div class="chat-message teacher">
-                  <strong>Teacher</strong><br />
-                  Hi everyone, remember to check your project parameters before deployment.
-                  <div class="reactions-badge-container"></div>
-                  <div class="reaction-picker-panel"></div>
-                </div>
-                <div style="font-size:0.7rem; color:var(--text-muted); margin-top:4px;">Today • 09:12</div>
-              </div>
             </div>
-
-          </div>
-
-          <div class="typing-indicator" id="typingIndicator">You are typing...</div>
           <div class="chat-input-bar">
-            <input type="text" id="chatInput" placeholder="Type a message..." />
-            <button class="command-button primary" id="chatSendBtn">Send</button>
+            <input type="text" id="chatInput" placeholder="Write a global message to everyone..." />
+            <button id="chatSendBtn">
+              <i class="fa-solid fa-paper-plane"></i> Send
+            </button>
           </div>
         </section>
       </div>
 
       <div class="page" id="filesPage">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <div>
-            <h2>Files Storage</h2>
-            <p style="font-size:0.85rem; color:var(--text-muted);">Click file names to open and read them directly.</p>
-          </div>
-          <input type="file" id="fileUpload" style="display:none;" />
-          <button class="command-button primary" onclick="document.getElementById('fileUpload').click()">
-            <i class="fa-solid fa-cloud-arrow-up"></i> Upload File
-          </button>
+        <div>
+          <h2>Files — Web development (F164 NEA)</h2>
+          <p style="font-size:0.85rem; color:var(--text-muted);">Class materials and assignment files</p>
         </div>
-
         <section class="section">
-          <table class="files-table" id="filesTable">
-            <thead><tr><th>Name</th><th>Modified</th><th>By</th></tr></thead>
+          <table class="files-table">
+            <thead>
+              <tr><th>Name</th><th>Modified</th><th>By</th></tr>
+            </thead>
             <tbody>
-              <tr>
-                <td><i class="fa-regular fa-file-word" style="color:#2b579a;"></i> <span class="file-link" onclick="viewFile('Instructions.docx', 'This document details the complete operational parameters for the F164 Evaluation Criteria framework.')">Instructions.docx</span></td>
-                <td>10 July 2026</td>
-                <td>Teacher</td>
-              </tr>
+              <tr><td>F164 Website Sample.docx</td><td>10 July 2026</td><td>Teacher</td></tr>
+              <tr><td>Assets Folder</td><td>09 July 2026</td><td>Teacher</td></tr>
+              <tr><td>Instructions.pdf</td><td>08 July 2026</td><td>Teacher</td></tr>
             </tbody>
           </table>
         </section>
       </div>
 
       <div class="page" id="calendarPage">
+        <div>
+          <h2>Calendar — July 2026</h2>
+          <p style="font-size:0.85rem; color:var(--text-muted);">Monthly view</p>
+        </div>
         <section class="section">
-          <div class="calendar-grid" id="calendarGrid"></div>
+          <div class="calendar-grid">
+            <div class="calendar-day-header">Mon</div>
+            <div class="calendar-day-header">Tue</div>
+            <div class="calendar-day-header">Wed</div>
+            <div class="calendar-day-header">Thu</div>
+            <div class="calendar-day-header">Fri</div>
+            <div class="calendar-day-header">Sat</div>
+            <div class="calendar-day-header">Sun</div>
+
+            <div class="calendar-cell"><div class="calendar-date">1</div></div>
+            <div class="calendar-cell"><div class="calendar-date">2</div></div>
+            <div class="calendar-cell"><div class="calendar-date">3</div></div>
+            <div class="calendar-cell"><div class="calendar-date">4</div></div>
+            <div class="calendar-cell"><div class="calendar-date">5</div></div>
+            <div class="calendar-cell"><div class="calendar-date">6</div></div>
+            <div class="calendar-cell"><div class="calendar-date">7</div></div>
+
+            <div class="calendar-cell"><div class="calendar-date">8</div></div>
+            <div class="calendar-cell"><div class="calendar-date">9</div></div>
+            <div class="calendar-cell"><div class="calendar-date">10</div></div>
+            <div class="calendar-cell"><div class="calendar-date">11</div></div>
+            <div class="calendar-cell"><div class="calendar-date">12</div></div>
+            <div class="calendar-cell"><div class="calendar-date">13</div></div>
+            <div class="calendar-cell"><div class="calendar-date">14</div></div>
+
+            <div class="calendar-cell"><div class="calendar-date">15</div></div>
+            <div class="calendar-cell"><div class="calendar-date">16</div></div>
+            <div class="calendar-cell">
+              <div class="calendar-date">17</div>
+              <div class="calendar-event">F164 Due</div>
+            </div>
+            <div class="calendar-cell"><div class="calendar-date">18</div></div>
+            <div class="calendar-cell"><div class="calendar-date">19</div></div>
+            <div class="calendar-cell"><div class="calendar-date">20</div></div>
+            <div class="calendar-cell"><div class="calendar-date">21</div></div>
+
+            <div class="calendar-cell"><div class="calendar-date">22</div></div>
+            <div class="calendar-cell"><div class="calendar-date">23</div></div>
+            <div class="calendar-cell"><div class="calendar-date">24</div></div>
+            <div class="calendar-cell"><div class="calendar-date">25</div></div>
+            <div class="calendar-cell"><div class="calendar-date">26</div></div>
+            <div class="calendar-cell"><div class="calendar-date">27</div></div>
+            <div class="calendar-cell"><div class="calendar-date">28</div></div>
+
+            <div class="calendar-cell"><div class="calendar-date">29</div></div>
+            <div class="calendar-cell"><div class="calendar-date">30</div></div>
+            <div class="calendar-cell"><div class="calendar-date">31</div></div>
+            <div class="calendar-cell"></div>
+            <div class="calendar-cell"></div>
+            <div class="calendar-cell"></div>
+            <div class="calendar-cell"></div>
+          </div>
+        </section>
+      </div>
+
+      <div class="page" id="aiPage">
+        <div>
+          <h2>AI Study Assistant</h2>
+          <p style="font-size:0.85rem; color:var(--text-muted);">Copilot Agent • Instant guidance for F164 NEA tasks</p>
+        </div>
+        <section class="section">
+          <div class="chat-thread" id="aiThread">
+            <div>
+              <div class="chat-message ai">
+                <strong>AI Copilot</strong><br />
+                Hello Student! I am your AI workspace companion. I can help interpret requirements for your <strong>F164 Web Development Practice Task</strong>, offer guidance on formatting your code layers, or recall dates. What are you working on?
+              </div>
+              <div class="chat-meta">Just now</div>
+            </div>
+          </div>
+          <div class="ai-chips">
+            <div class="chip" onclick="sendPresetPrompt('When is the assignment due?')">📅 Due Date?</div>
+            <div class="chip" onclick="sendPresetPrompt('Explain the F164 practice assignment requirements')">📋 Assignment Info</div>
+            <div class="chip" onclick="sendPresetPrompt('How can I expand my Game of Life codebase structure?')">🧬 Game of Life Project</div>
+            <div class="chip" onclick="sendPresetPrompt('Give me a clean HTML structure example')">💻 HTML Boilerplate</div>
+          </div>
+          <div class="chat-input-bar">
+            <input type="text" id="aiInput" placeholder="Ask your AI agent an engineering or assignment question..." />
+            <button id="aiSendBtn">
+              <i class="fa-solid fa-robot"></i> Ask AI
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <div class="page" id="settingsPage">
+        <div>
+          <h2>Application Settings</h2>
+          <p style="font-size:0.85rem; color:var(--text-muted);">Configure user metadata preferences and agent profiles</p>
+        </div>
+        <section class="section">
+          <h3>User Profile Configuration</h3>
+          <div class="form-group">
+            <label for="usernameInput">Display Name / Initials</label>
+            <input type="text" id="usernameInput" value="Student" placeholder="Enter your name..." />
+          </div>
+
+          <h3>AI Persona Alignment</h3>
+          <div class="form-group">
+            <label for="aiPersonaSelect">Copilot Assistant Personality</label>
+            <select id="aiPersonaSelect">
+              <option value="helpful">Helpful System Guide (Balanced)</option>
+              <option value="strict">Strict Tutor (Rigorous & Brief)</option>
+              <option value="peer">Peer Developer (Casual & Code-First)</option>
+            </select>
+          </div>
         </section>
       </div>
     </main>
 
+    <footer class="footer">
+      Assignments viewer • Live Database Version
+    </footer>
   </div>
 
-  <div class="file-viewer-overlay" id="fileViewer">
-    <div class="file-viewer-content">
-      <div class="file-viewer-header">
-        <h3 id="modalFileName" style="margin:0;">File View</h3>
-        <button class="command-button" onclick="closeFileViewer()"><i class="fa-solid fa-xmark"></i></button>
-      </div>
-      <div id="modalFileBody" style="font-size:0.9rem; line-height:1.4; white-space: pre-wrap; max-height:300px; overflow-y:auto; padding: 0.5rem; background: var(--bg-alt); border-radius:4px;"></div>
-    </div>
+  <div class="toast" id="toast">
+    <i class="fa-solid fa-circle-check"></i> Assignment turned in.
   </div>
-
-  <div class="toast" id="toast"></div>
-
   <script>
-    // --- Configuration Matrix & Mock Storage Array Databases ---
-    const allowedEmojis = ['👍','❤️','😂','😮','😢','🙏','🔥','👏','🎉','💯','💡','✅','❌','🤔','👀','🚀','✨','⭐','🎨','💻','📝','📅','📌','📎'];
-    let globalActiveAssignmentId = null;
+// --- SUPABASE CONFIGURATION CREDS ---
+    const SUPABASE_URL = "https://zagjavqpwmgdyizwddux.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_rvdRjZ8B0wUnUjer7znXKg_CH9bMYfh";
 
-    // --- Theme System Persistence Engine ---
-    const themeToggle = document.getElementById('themeToggle');
-    const body = document.body;
-    const savedTheme = localStorage.getItem('teamsTheme') || 'light';
-    body.setAttribute('data-theme', savedTheme);
-    themeToggle.className = savedTheme === 'light' ? "fa-solid fa-moon theme-toggle" : "fa-solid fa-sun theme-toggle";
+    // FIX: Changed variable name to dbClient to prevent the "already been declared" crash
+    let dbClient;
+    try {
+      dbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    } catch (err) {
+      console.error("Supabase client initialization failed:", err);
+    }
 
-    themeToggle.addEventListener("click", () => {
-      const isLight = body.getAttribute("data-theme") === "light";
-      const newTheme = isLight ? "dark" : "light";
-      body.setAttribute("data-theme", newTheme);
-      localStorage.setItem('teamsTheme', newTheme);
-      themeToggle.className = newTheme === 'light' ? "fa-solid fa-moon theme-toggle" : "fa-solid fa-sun theme-toggle";
-    });
-
-    // --- Tab Navigation Engine ---
+    // Core Elements Selection
+    const appRoot = document.getElementById('appRoot');
+    const sidebarToggle = document.getElementById('sidebarToggle');
+    const sidebarItems = document.querySelectorAll('.sidebar-item');
     const pages = document.querySelectorAll('.page');
     const headerTitle = document.getElementById('headerTitle');
+    const headerMeta = document.getElementById('headerMeta');
     const commandBar = document.getElementById('commandBar');
+    const toast = document.getElementById('toast');
+    const turnInBtn = document.getElementById('turnInBtn');
 
-    document.querySelectorAll('.sidebar-item').forEach(item => {
+    const chatThread = document.getElementById('chatThread');
+    const chatInput = document.getElementById('chatInput');
+    const chatSendBtn = document.getElementById('chatSendBtn');
+    const aiThread = document.getElementById('aiThread');
+    const aiInput = document.getElementById('aiInput');
+    const aiSendBtn = document.getElementById('aiSendBtn');
+    const usernameInput = document.getElementById('usernameInput');
+    const aiPersonaSelect = document.getElementById('aiPersonaSelect');
+    const avatarBadge = document.getElementById('avatarBadge');
+    const themeToggle = document.getElementById('themeToggle');
+    const body = document.body;
+
+    usernameInput.addEventListener('input', () => {
+      let val = usernameInput.value.trim() || 'Student';
+      avatarBadge.textContent = val.substring(0, 2).toUpperCase();
+    });
+
+    themeToggle.addEventListener("click", () => {
+      const isDark = body.getAttribute("data-theme") === "dark";
+      body.setAttribute("data-theme", isDark ? "light" : "dark");
+      themeToggle.className = isDark ? "fa-solid fa-moon theme-toggle" : "fa-solid fa-sun theme-toggle";
+    });
+
+    sidebarToggle.addEventListener('click', () => {
+      const collapsed = appRoot.classList.toggle('sidebar-collapsed');
+      sidebarToggle.innerHTML = collapsed ? '<i class="fa-solid fa-angles-right"></i>' : '<i class="fa-solid fa-angles-left"></i>';
+    });
+
+    sidebarItems.forEach(item => {
       item.addEventListener('click', () => {
-        document.querySelectorAll('.sidebar-item').forEach(i => i.classList.remove('active'));
+        sidebarItems.forEach(i => i.classList.remove('active'));
         item.classList.add('active');
-        
-        pages.forEach(p => p.classList.remove('active'));
+
         const targetId = item.getAttribute('data-target');
+        pages.forEach(p => p.classList.remove('active'));
         document.getElementById(targetId).classList.add('active');
 
-        headerTitle.textContent = item.querySelector('span').textContent;
-        
-        // Command bar visibility rule: only active inside opened details view state
-        if (targetId === 'assignmentsPage' && globalActiveAssignmentId !== null) {
+        if (targetId === 'assignmentsPage') {
+          headerTitle.textContent = 'F164 practice assignment';
+          headerMeta.textContent = 'Web development (F164 NEA) • Due 17 July 2026';
           commandBar.style.display = 'flex';
-        } else {
+        } else if (targetId === 'chatPage') {
+          headerTitle.textContent = 'Class Chat';
+          headerMeta.textContent = 'Web development (F164 NEA) • Live Messaging';
+          commandBar.style.display = 'none';
+          chatThread.scrollTop = chatThread.scrollHeight;
+        } else if (targetId === 'filesPage') {
+          headerTitle.textContent = 'Files';
+          headerMeta.textContent = 'Web development (F164 NEA) • Materials';
+          commandBar.style.display = 'none';
+        } else if (targetId === 'calendarPage') {
+          headerTitle.textContent = 'Calendar';
+          headerMeta.textContent = 'July 2026 • Monthly view';
+          commandBar.style.display = 'none';
+        } else if (targetId === 'aiPage') {
+          headerTitle.textContent = 'AI Assistant';
+          headerMeta.textContent = 'Active Study Copilot Engine';
+          commandBar.style.display = 'none';
+          aiThread.scrollTop = aiThread.scrollHeight;
+        } else if (targetId === 'settingsPage') {
+          headerTitle.textContent = 'Settings Container';
+          headerMeta.textContent = 'Preferences • System Personalization';
           commandBar.style.display = 'none';
         }
       });
     });
 
-    // Collapse Sidebar Event Logic
-    document.getElementById('sidebarToggle').addEventListener('click', () => {
-      const collapsed = document.getElementById('appRoot').classList.toggle('sidebar-collapsed');
-      document.getElementById('sidebarToggle').innerHTML = collapsed ? '<i class="fa-solid fa-angles-right"></i>' : '<i class="fa-solid fa-angles-left"></i>';
+    turnInBtn.addEventListener('click', () => {
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2500);
     });
 
-    // --- Multiple Assignments Dashboard Routing Engine ---
-    const databaseAssignments = {
-      f164: {
-        title: "F164 Practice Assignment — Web Development",
-        meta: "Web development (F164 NEA) • Due 17 July 2026 • 11:59 PM",
-        body: "<h2>Instructions</h2><p>Now that you've completed the Game of Life core systems project, it's time to build a robust mockup application framework modeling your user specifications context.</p>"
-      },
-      gol: {
-        title: "Conway's Game of Life — Core Logic System",
-        meta: "Advanced Programming Matrix • Due 24 July 2026 • 11:59 PM",
-        body: "<h2>Instructions</h2><p>Construct a 2D grid matrix deployment handling Conway's cell transformations natively. Implement deep rules evaluation cycles with variable ticks metrics.</p>"
-      }
-    };
-
-    function openAssignment(id) {
-      const data = databaseAssignments[id];
-      if(!data) return;
-      globalActiveAssignmentId = id;
-      
-      document.getElementById('assignmentListView').style.display = 'none';
-      const container = document.getElementById('assignmentDetailView');
-      document.getElementById('assignmentDetailContent').innerHTML = `
-        <section class="section">
-          <h2>${data.title}</h2>
-          <p style="color:var(--text-muted); font-size:0.85rem;">${data.meta}</p>
-          <hr style="border:0; border-top:1px solid var(--border); margin:1rem 0;" />
-          ${data.body}
-        </section>
-      `;
-      container.style.display = 'block';
-      
-      // Header and Command Bar injection updates
-      headerTitle.textContent = data.title;
-      document.getElementById('headerMeta').textContent = data.meta;
-      commandBar.style.display = 'flex';
-    }
-
-    function closeAssignmentDetails() {
-      globalActiveAssignmentId = null;
-      document.getElementById('assignmentDetailView').style.display = 'none';
-      document.getElementById('assignmentListView').style.display = 'block';
-      commandBar.style.display = 'none';
-      headerTitle.textContent = "Assignments";
-      document.getElementById('headerMeta').textContent = "Web development (F164 NEA)";
-    }
-
-    // --- Advanced Interaction Reactions Engine (Bidirectional Counters) ---
-    function instantiateReactionPanel(wrapperEl) {
-      const pickerPanel = wrapperEl.querySelector('.reaction-picker-panel');
-      if(!pickerPanel) return;
-      pickerPanel.innerHTML = '';
-      
-      allowedEmojis.forEach(emoji => {
-        const span = document.createElement('span');
-        span.className = 'picker-emoji';
-        span.textContent = emoji;
-        span.addEventListener('click', () => handleEmojiToggle(wrapperEl, emoji));
-        pickerPanel.appendChild(span);
-      });
-    }
-
-    function handleEmojiToggle(wrapperEl, emoji) {
-      const container = wrapperEl.querySelector('.reactions-badge-container');
-      let badge = container.querySelector(`[data-emoji="${emoji}"]`);
-      
-      if(badge) {
-        let count = parseInt(badge.getAttribute('data-count'), 10);
-        if(badge.classList.contains('user-reacted')) {
-          // Remove step
-          count--;
-          badge.setAttribute('data-count', count);
-          badge.classList.remove('user-reacted');
-          if(count <= 0) { badge.remove(); return; }
-          badge.innerHTML = `${emoji} <span>${count}</span>`;
-        } else {
-          // Add step
-          count++;
-          badge.setAttribute('data-count', count);
-          badge.classList.add('user-reacted');
-          badge.innerHTML = `${emoji} <span>${count}</span>`;
-        }
-      } else {
-        // Create clean reaction metric badge state instance 
-        badge = document.createElement('div');
-        badge.className = 'reaction-badge user-reacted';
-        badge.setAttribute('data-emoji', emoji);
-        badge.setAttribute('data-count', 1);
-        badge.innerHTML = `${emoji} <span>1</span>`;
-        badge.addEventListener('click', () => handleEmojiToggle(wrapperEl, emoji));
-        container.appendChild(badge);
-      }
-    }
-
-    // Initialize historical messages
-    document.querySelectorAll('.chat-message-wrapper').forEach(instantiateReactionPanel);
-
-    // --- Real-time Chat Dynamic Input Processing ---
-    const chatInput = document.getElementById('chatInput');
-    const typingIndicator = document.getElementById('typingIndicator');
-    let typingTimeout;
-
-    chatInput.addEventListener('input', () => {
-      typingIndicator.style.display = 'block';
-      clearTimeout(typingTimeout);
-      typingTimeout = setTimeout(() => { typingIndicator.style.display = 'none'; }, 1000);
-    });
-
-    function sendChatMessage() {
-      const text = chatInput.value.trim();
-      if (!text) return;
-
-      const thread = document.getElementById('chatThread');
-      const time = new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
-      const uniqueId = 'msg-' + Date.now();
+    // --- MESSAGING VIEW LOGIC ---
+    function appendMessageToChatView(username, text, timestamp) {
+      const activeUser = usernameInput.value.trim() || 'Student';
+      const isYou = username === activeUser;
 
       const wrapper = document.createElement('div');
-      wrapper.className = 'chat-message-wrapper you';
-      wrapper.setAttribute('data-msg-id', uniqueId);
+      wrapper.style.display = 'flex';
+      wrapper.style.flexDirection = 'column';
+      wrapper.style.width = '100%';
 
-      wrapper.innerHTML = `
-        <div class="avatar" style="width:28px; height:28px; font-size:0.7rem;">ST</div>
-        <div style="text-align: right;">
-          <div class="chat-message you">
-            <strong>You</strong><br />${text}
-            <div class="reactions-badge-container"></div>
-            <div class="reaction-picker-panel"></div>
-          </div>
-          <div style="font-size:0.7rem; color:var(--text-muted); margin-top:4px;">Today • ${time}</div>
-        </div>`;
-      
-      thread.appendChild(wrapper);
-      instantiateReactionPanel(wrapper);
+      const msg = document.createElement('div');
+      msg.className = isYou ? 'chat-message you' : 'chat-message other-user';
+      msg.innerHTML = `<strong>${username}</strong><br />${text}`;
 
-      chatInput.value = '';
-      typingIndicator.style.display = 'none';
-      thread.parentElement.scrollTop = thread.parentElement.scrollHeight;
+      const meta = document.createElement('div');
+      meta.className = isYou ? 'chat-meta you' : 'chat-meta';
+      meta.textContent = timestamp;
+
+      wrapper.appendChild(msg);
+      wrapper.appendChild(meta);
+      chatThread.appendChild(wrapper);
+      chatThread.scrollTop = chatThread.scrollHeight;
     }
 
-    document.getElementById('chatSendBtn').addEventListener('click', sendChatMessage);
-    chatInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendChatMessage(); });
+    async function loadChatHistory() {
+      if (!dbClient) return;
+      chatThread.innerHTML = '';
+      const { data, error } = await dbClient
+        .from('global_messages')
+        .select('*')
+        .order('id', { ascending: true });
 
-    // --- Dynamic Inline File Viewer Modal Engine ---
-    document.getElementById('fileUpload').addEventListener('change', function(e) {
-      if(e.target.files.length > 0) {
-        const file = e.target.files[0];
-        const dateString = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-        const tbody = document.querySelector('#filesTable tbody');
-        
-        // Read file contents dynamically for the text/document preview engine inside modal
-        const reader = new FileReader();
-        reader.onload = function(evt) {
-          const contentText = evt.target.result || "No explicit content bytes returned or binary presentation mode skipped.";
-          const secureKey = "file-" + Date.now();
-
-          // Create localized context tracking references mapping
-          window[secureKey] = contentText;
-
-          const row = document.createElement('tr');
-          row.innerHTML = `
-            <td><i class="fa-regular fa-file-code" style="color:#d24726;"></i> <span class="file-link">${file.name}</span></td>
-            <td>${dateString}</td>
-            <td>You</td>
-          `;
-          row.querySelector('.file-link').addEventListener('click', () => {
-            viewFile(file.name, window[secureKey]);
-          });
-
-          tbody.appendChild(row);
-          showToast("File data successfully appended to class space.");
-        };
-        reader.readAsText(file);
+      if (error) {
+        console.error('Error fetching logs:', error);
+        return;
       }
+      if (data) {
+        data.forEach(msg => {
+          appendMessageToChatView(msg.username, msg.text, msg.timestamp);
+        });
+      }
+    }
+
+    async function sendGlobalChatMessage() {
+      if (!dbClient) return;
+      const text = chatInput.value.trim();
+      const name = usernameInput.value.trim() || 'Student';
+      if (!text) return;
+
+      const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+      const { error } = await dbClient
+        .from('global_messages')
+        .insert([{ username: name, text: text, timestamp: timeStr }]);
+
+      if (error) {
+        console.error('Upload error:', error);
+      } else {
+        chatInput.value = '';
+        chatInput.focus();
+      }
+    }
+
+    chatSendBtn.addEventListener('click', sendGlobalChatMessage);
+    chatInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); sendGlobalChatMessage(); }
     });
 
-    function viewFile(name, content) {
-      document.getElementById('modalFileName').textContent = name;
-      document.getElementById('modalFileBody').textContent = content;
-      document.getElementById('fileViewer').style.display = 'flex';
+    // Subscribing to database updates safely using dbClient
+    if (dbClient) {
+      dbClient
+        .channel('schema-db-changes')
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'global_messages' }, (payload) => {
+          const newRecord = payload.new;
+          appendMessageToChatView(newRecord.username, newRecord.text, newRecord.timestamp);
+        })
+        .subscribe();
+
+      loadChatHistory();
     }
 
-    function closeFileViewer() {
-      document.getElementById('fileViewer').style.display = 'none';
+    // --- AI EXPERT SYSTEM ---
+    function handleAiResponse(queryText) {
+      const cleaned = queryText.toLowerCase();
+      const name = usernameInput.value.trim() || 'Student';
+      const persona = aiPersonaSelect.value;
+      let reply = "";
+
+      if (cleaned.includes('due') || cleaned.includes('date') || cleaned.includes('when')) {
+        reply = "The F164 Web Development practice task is scheduled to be turned in on **Friday, 17 July 2026 at 11:59 PM**.";
+      } else if (cleaned.includes('assignment') || cleaned.includes('instructions')) {
+        reply = "This is a development practice task. Check 'Instructions.pdf' inside your Files tab to match baseline parameters.";
+      } else if (cleaned.includes('life') || cleaned.includes('game')) {
+        reply = "Conway's Game of Life is a brilliant base sandbox! This layout task focuses on building responsive structural containers using production components.";
+      } else if (cleaned.includes('html') || cleaned.includes('boilerplate') || cleaned.includes('code')) {
+        reply = "Clean markup structural framework shell:\n\n```html\n<!DOCTYPE html>\n<html>\n<body>\n  <main class=\"container\"></main>\n</body>\n</html>\n```";
+      } else {
+        reply = "Workspace indices matched. Let me know if you need grid mapping confirmation layout models.";
+      }
+
+      setTimeout(() => {
+        const typingBubble = document.getElementById('aiTypingBubbleContainer');
+        if (typingBubble) typingBubble.remove();
+
+        if (persona === 'strict') {
+          reply = `<strong>[Strict Mode]</strong> ${reply.replace(/\n/g, '<br>').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')}`;
+        } else if (persona === 'peer') {
+          reply = `<strong>[Peer Sync]</strong> Yo ${name}! ${reply.replace(/\n/g, '<br>').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')} Let's write the modules out!`;
+        } else {
+          reply = `<strong>[Guide]</strong> Hello ${name}. ${reply.replace(/\n/g, '<br>').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')}`;
+        }
+
+        const aiWrapper = document.createElement('div');
+        const aiMsg = document.createElement('div');
+        aiMsg.className = 'chat-message ai';
+        aiMsg.innerHTML = `<strong>AI Copilot</strong><br>${reply}`;
+
+        const aiMeta = document.createElement('div');
+        aiMeta.className = 'chat-meta';
+        aiMeta.textContent = 'Just now';
+
+        aiWrapper.appendChild(aiMsg);
+        aiWrapper.appendChild(aiMeta);
+        aiThread.appendChild(aiWrapper);
+        aiThread.scrollTop = aiThread.scrollHeight;
+      }, 1000);
     }
 
-    // --- Calendar Architecture Operations ---
-    const calendarGrid = document.getElementById('calendarGrid');
-    const dayHeaders = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    dayHeaders.forEach(day => {
-      calendarGrid.insertAdjacentHTML('beforeend', `<div style="text-align:center; font-weight:bold; font-size:0.8rem; padding-bottom:0.25rem;">${day}</div>`);
+    function sendPresetPrompt(promptText) {
+      aiInput.value = promptText;
+      processAiQueryInputPipeline();
+    }
+
+    function processAiQueryInputPipeline() {
+      const query = aiInput.value.trim();
+      if (!query) return;
+
+      const wrapper = document.createElement('div');
+      const msg = document.createElement('div');
+      msg.className = 'chat-message you';
+      msg.innerHTML = `<strong>You</strong><br>${query}`;
+
+      const meta = document.createElement('div');
+      meta.className = 'chat-meta you';
+      meta.textContent = 'Just now';
+
+      wrapper.appendChild(msg);
+      wrapper.appendChild(meta);
+      aiThread.appendChild(wrapper);
+
+      aiInput.value = '';
+      aiThread.scrollTop = aiThread.scrollHeight;
+
+      const typingWrapper = document.createElement('div');
+      typingWrapper.id = 'aiTypingBubbleContainer';
+      typingWrapper.innerHTML = `
+        <div class="chat-message ai">
+          <strong>AI Copilot</strong><br>
+          <div class="typing-dots">Thinking<span>.</span><span>.</span><span>.</span></div>
+        </div>
+      `;
+      aiThread.appendChild(typingWrapper);
+      aiThread.scrollTop = aiThread.scrollHeight;
+
+      handleAiResponse(query);
+    }
+
+    aiSendBtn.addEventListener('click', processAiQueryInputPipeline);
+    aiInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); processAiQueryInputPipeline(); }
     });
-
-    for(let i = 1; i <= 31; i++) {
-      const cell = document.createElement('div');
-      cell.className = 'calendar-cell';
-      cell.innerHTML = `<div style="font-size:0.75rem; color:var(--text-muted);">${i}</div>`;
-      cell.addEventListener('click', () => {
-        const title = prompt(`Enter structural details item scheduling for July ${i}:`);
-        if(title) cell.insertAdjacentHTML('beforeend', `<div class="calendar-event">${title}</div>`);
-      });
-      if(i === 17) cell.insertAdjacentHTML('beforeend', `<div class="calendar-event">F164 Due</div>`);
-      calendarGrid.appendChild(cell);
-    }
-
-    // --- Toast Engine Operations ---
-    function showToast(message) {
-      const toast = document.getElementById('toast');
-      toast.innerHTML = `<i class="fa-solid fa-circle-check" style="color:var(--accent);"></i> ${message}`;
-      toast.classList.add('show');
-      setTimeout(() => toast.classList.remove('show'), 3000);
-    }
-
-    document.getElementById('turnInBtn').addEventListener('click', () => showToast("Assignment pipeline compiled and successfully synchronized."));
   </script>
 </body>
 </html>
